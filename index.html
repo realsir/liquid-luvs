@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liquid Luvs Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(45deg, #ffffff, #f0f0f0);
+            background-image: url('fon.png');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            transition: background 0.5s ease;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .welcome-screen {
+            text-align: center;
+            max-width: 800px;
+            padding: 20px;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 1.5s forwards;
+            position: relative;
+            z-index: 10;
+        }
+
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            color: #2c3e50;
+            font-weight: 700;
+        }
+
+        p {
+            font-size: 1.2rem;
+            line-height: 1.6;
+            margin-bottom: 2rem;
+            font-weight: 400;
+        }
+
+        .start-button {
+            background: none;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+        }
+
+        .start-button:hover {
+            transform: scale(1.05);
+        }
+
+        .start-button img {
+            width: 200px;
+            height: auto;
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+        }
+
+        .game-container {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url('fon.png');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            z-index: 1000;
+            overflow: hidden;
+        }
+
+        #game-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+        }
+
+        .score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #2c3e50;
+            z-index: 1001;
+            font-family: 'Inter', sans-serif;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+            z-index: 1002;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+
+        .game-over h2 {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+            color: #e74c3c;
+            font-weight: 700;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .restart-button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 20px;
+            transition: background 0.3s ease;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .restart-button:hover {
+            background: #2980b9;
+        }
+
+        .winner-message {
+            color: #27ae60;
+        }
+    </style>
+</head>
+<body>
+    <div class="welcome-screen">
+        <h1>LIQUID LUVS?</h1>
+        <p>What is this? Well, it's definitely not ordinary LUV as you might think...</p>
+        <button class="start-button">
+            <img src="3.png" alt="Start Game">
+        </button>
+    </div>
+
+    <div class="game-container">
+        <div class="score-display">Liquid Luvs: <span id="score">0</span></div>
+        <canvas id="game-canvas"></canvas>
+        
+        <div class="game-over" id="game-over">
+            <h2 id="game-over-message">This is fake luv. Only liquid luv.</h2>
+            <button class="restart-button" id="restart-button">Restart</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const gameOverScreen = document.getElementById('game-over');
+        const gameOverMessage = document.getElementById('game-over-message');
+        const restartButton = document.getElementById('restart-button');
+
+        const imgs = {
+            player: new Image(),
+            gameGood: new Image(),
+            gameBad: new Image(),
+            background: new Image()
+        };
+
+        imgs.player.src = '1.png';
+        imgs.gameGood.src = '5.png';
+        imgs.gameBad.src = '4.png';
+        imgs.background.src = 'fon.png';
+
+        const game = {
+            running: false,
+            raf: 0,
+            score: 0,
+            objects: [],
+            spawnTimer: 0,
+            nextSpawnMs: 450,
+            maxScore: 100
+        };
+
+        const player = {
+            x: 0,
+            y: 0,
+            w: 120,
+            h: 120,
+            vx: 0,
+            speed: 520
+        };
+
+        const keys = { left: false, right: false };
+
+        function resize() {
+            const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            player.y = window.innerHeight - 110;
+            player.x = window.innerWidth / 2 - player.w / 2;
+        }
+
+        function rectOverlap(a, b) {
+            return a.x < b.x + b.w && a.x + a.w > b.x &&
+                   a.y < b.y + b.h && a.y + a.h > b.y;
+        }
+
+        function resetGame() {
+            game.score = 0;
+            game.objects = [];
+            game.spawnTimer = 0;
+            game.nextSpawnMs = 450;
+            scoreDisplay.textContent = '0';
+            gameOverScreen.style.display = 'none';
+        }
+
+        function startGame() {
+            resetGame();
+            game.running = true;
+            document.querySelector('.welcome-screen').style.display = 'none';
+            document.querySelector('.game-container').style.display = 'block';
+            game.raf = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame(won) {
+            game.running = false;
+            cancelAnimationFrame(game.raf);
+            gameOverMessage.textContent = won
+                ? "Only liquid luvs. U r winner"
+                : "This is fake luv. Only liquid luv.";
+            gameOverMessage.className = won ? "winner-message" : "";
+            gameOverScreen.style.display = 'block';
+        }
+
+        function spawnObject() {
+            const isGood = Math.random() > 0.3;
+            const size = 80;
+            const vy = 150 + Math.random() * 200;
+
+            game.objects.push({
+                kind: isGood ? 'good' : 'bad',
+                img: isGood ? imgs.gameGood : imgs.gameBad,
+                x: 10 + Math.random() * (window.innerWidth - size - 20),
+                y: -size - Math.random() * 140,
+                w: size,
+                h: size,
+                vy: vy,
+                drift: (Math.random() - 0.5) * 30
+            });
+
+            game.nextSpawnMs = 350 + Math.random() * 250;
+        }
+
+        function update(dt, nowTs) {
+            let dir = 0;
+            if (keys.left)  dir -= 1;
+            if (keys.right) dir += 1;
+
+            player.vx = dir * player.speed;
+            player.x += player.vx * dt;
+            player.x = Math.max(10, Math.min(window.innerWidth - player.w - 10, player.x));
+
+            game.spawnTimer += dt * 1000;
+            while (game.spawnTimer >= game.nextSpawnMs) {
+                game.spawnTimer -= game.nextSpawnMs;
+                spawnObject();
+            }
+
+            for (const obj of game.objects) {
+                obj.y += obj.vy * dt;
+                obj.x += obj.drift * dt;
+            }
+
+            const p = {
+                x: player.x,
+                y: player.y,
+                w: player.w,
+                h: player.h
+            };
+
+            const keep = [];
+
+            for (const obj of game.objects) {
+                const off = obj.y > window.innerHeight + 180;
+                if (off) continue;
+
+                const hit = rectOverlap(p, obj);
+                if (hit) {
+                    if (obj.kind === 'good') {
+                        game.score++;
+                        scoreDisplay.textContent = String(game.score);
+                        if (game.score >= game.maxScore) {
+                            endGame(true);
+                            return;
+                        }
+                    } else if (obj.kind === 'bad') {
+                        endGame(false);
+                        return;
+                    }
+                    continue;
+                }
+
+                keep.push(obj);
+            }
+
+            game.objects = keep;
+        }
+
+        function draw() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+
+            // Рисуем фон
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, w, h);
+            
+            const bgImg = imgs.background;
+            if (bgImg.complete && bgImg.naturalWidth > 0) {
+                const pattern = ctx.createPattern(bgImg, 'repeat');
+                if (pattern) {
+                    ctx.fillStyle = pattern;
+                    ctx.fillRect(0, 0, w, h);
+                } else {
+                    // Fallback - растягиваем фон
+                    ctx.drawImage(bgImg, 0, 0, w, h);
+                }
+            } else {
+                // Fallback цветной фон
+                const gradient = ctx.createLinearGradient(0, 0, w, h);
+                gradient.addColorStop(0, '#e0f7fa');
+                gradient.addColorStop(1, '#b2ebf2');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, w, h);
+            }
+
+            // Рисуем объекты
+            for (const obj of game.objects) {
+                const img = obj.img;
+                if (img && img.complete && img.naturalWidth > 0) {
+                    ctx.drawImage(img, obj.x, obj.y, obj.w, obj.h);
+                } else {
+                    ctx.fillStyle = obj.kind === 'good' ? 'rgba(46, 204, 113, 0.8)' : 'rgba(231, 76, 60, 0.8)';
+                    ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+                }
+            }
+
+            // Рисуем игрока
+            const pImg = imgs.player;
+            if (pImg.complete && pImg.naturalWidth > 0) {
+                ctx.drawImage(pImg, player.x, player.y, player.w, player.h);
+            } else {
+                ctx.fillStyle = 'rgba(52, 152, 219, 0.9)';
+                ctx.fillRect(player.x, player.y, player.w, player.h);
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(player.x, player.y, player.w, player.h);
+            }
+        }
+
+        function gameLoop(ts) {
+            if (!game.running) return;
+
+            const dt = Math.min(0.033, (ts - (game.lastTs || ts)) / 1000);
+            game.lastTs = ts;
+
+            update(dt, ts);
+            draw();
+
+            if (game.running) {
+                game.raf = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (!game.running) return;
+            if (['ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+            if (e.key === 'ArrowLeft') keys.left = true;
+            if (e.key === 'ArrowRight') keys.right = true;
+        }, { passive: false });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft') keys.left = false;
+            if (e.key === 'ArrowRight') keys.right = false;
+        });
+
+        document.querySelector('.start-button').addEventListener('click', startGame);
+        restartButton.addEventListener('click', () => {
+            endGame(false);
+            startGame();
+        });
+
+        window.addEventListener('load', () => {
+            resize();
+            document.querySelector('.welcome-screen').style.opacity = '1';
+            document.querySelector('.welcome-screen').style.transform = 'translateY(0)';
+        });
+
+        window.addEventListener('resize', resize);
+
+        resize();
+    </script>
+</body>
+</html>
